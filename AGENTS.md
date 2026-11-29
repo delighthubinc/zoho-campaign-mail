@@ -1,5 +1,7 @@
 # AI エージェント実務ルール
 
+作業の開始時に、Delight Hub共通の運用原則 SPEC-001（https://docs.google.com/spreadsheets/d/1sY6X2rE59GcX-MfbTvz_UCEbxLF2Oy7eAgfaX1rtvI0/edit）→ 管理台帳 SPEC-002（https://docs.google.com/spreadsheets/d/1B4Rh4bSTV2jyA-flvdTro40hkTysLDf2yro96QlWrQ4/edit）を読む。本リポジトリは台帳の SPEC-058（BIZ-005）で、セミナー運営全体の工程・進捗判定は SPEC-003 の「08_運営フロー」「10_進捗判定」が正本。
+
 メール生成の正式ルールは `docs/MAIL_GENERATION_RULES.md` を最優先で参照する。標準の制作担当はClaude（Claude Chat／Cowork）で、具体的な操作手順は `docs/CLAUDE_OPERATIONS.md` に従う。ChatGPT＋Codexは代替フローとして `docs/MAIL_GENERATION_RULES.md` の付録に従う。
 
 ## 基本
