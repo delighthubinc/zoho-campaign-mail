@@ -8,7 +8,9 @@
   <style>
     @media only screen and (max-width: 640px) {
       .email-shell { width: 100% !important; }
-      .mobile-pad { padding-left: 22px !important; padding-right: 22px !important; }
+      .mobile-pad { padding-left: 14px !important; padding-right: 14px !important; }
+      .program-photo { width: 76px !important; padding-right: 4px !important; }
+      .program-photo-img { width: 68px !important; height: 68px !important; }
       .speaker-column { display: block !important; width: 100% !important; box-sizing: border-box !important; }
       .brand-logo { width: 150px !important; max-width: 150px !important; }
     }
@@ -17,12 +19,13 @@
 <body style="margin:0;padding:0;background-color:#eef1f5;font-family:Arial,'Noto Sans JP','Hiragino Kaku Gothic ProN',Meiryo,sans-serif;color:#26354a;">
   <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">{{PREHEADER}}</div>
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;background-color:#eef1f5;">
-    <tr><td align="center" style="padding:24px 0;">
+    <tr><td align="center" style="padding:0;">
       <table class="email-shell" role="presentation" width="640" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:640px;border-collapse:collapse;background-color:#ffffff;">
         <tr><td class="mobile-pad" style="padding:26px 40px 18px;border-bottom:1px solid #e3e7ed;">
           <img class="brand-logo" src="{{LOGO_URL}}" width="168" alt="{{LOGO_ALT}}" style="display:block;width:168px;max-width:100%;height:auto;border:0;">
         </td></tr>
-        <tr><td class="mobile-pad" style="padding:24px 40px 25px;">
+        {{TOP}}
+        <tr><td class="mobile-pad" style="padding:14px 40px 16px;">
           <p style="margin:0 0 14px;font-size:15px;line-height:1.7;color:#26354a;">{{ZOHO_RECIPIENT}}</p>
           <p style="margin:0;font-size:13px;line-height:1.75;color:#657184;">{{RECIPIENT_NOTICE}}</p>
         </td></tr>
