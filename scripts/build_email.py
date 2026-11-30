@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_TEMPLATE = ROOT / "templates" / "email_template.html"
 BASE_TEMPLATE = ROOT / "templates" / "base" / "email.html"
 EMAIL_DEFAULTS = ROOT / "config" / "email_defaults.json"
+PROGRAM_SPEAKERS = ROOT / "config" / "program_speakers.json"
 TEMPLATE_FILES = {
     "large_seminar": ROOT / "templates" / "seminar" / "large_seminar.html",
     "seminar": ROOT / "templates" / "seminar" / "seminar.html",
@@ -25,7 +26,7 @@ SEMINAR_FRAGMENT_TEMPLATE_DIR = ROOT / "templates" / "seminar" / "fragments"
 SEMINAR_BLOCK_TYPES = {
     "hero", "text", "event_date", "cta", "speaker", "keynote_speakers",
     "benefits", "session_cards", "image_text", "company_logos", "notice",
-    "divider", "event_info",
+    "divider", "event_info", "program",
 }
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,79}$")
 IMAGE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
@@ -290,7 +291,7 @@ def render_large_seminar(
         "{{EVENT_INFO}}": event_rows, "{{BOTTOM_CTA}}": cta,
     })
     replacements = seminar_base_replacements(defaults)
-    replacements.update({"{{TITLE}}": html.escape(subject),
+    replacements.update({"{{TITLE}}": html.escape(subject), "{{TOP}}": "",
                          "{{PREHEADER}}": html.escape(preheader), "{{CONTENT}}": layout})
     return fill(base, replacements).rstrip() + "\n"
 
@@ -370,6 +371,7 @@ def validate_seminar_data(content: dict) -> None:
             "notice": {"type", "text"},
             "divider": {"type"},
             "event_info": {"type", "heading", "items"},
+            "program": {"type", "heading", "sessions"},
         }[block_type]
         unknown = sorted(set(block) - allowed_fields)
         if unknown:
@@ -422,6 +424,75 @@ def validate_seminar_data(content: dict) -> None:
                        for k, v in items.items()):
                 raise ValueError(f"{label}.items のキーと値は空でない文字列で指定してください")
             optional_text(block, "heading")
+        elif block_type == "program":
+            optional_text(block, "heading")
+            for session_index, session in enumerate(require_list(block, "sessions")):
+                program_session_parts(session, f"{label}.sessions[{session_index}]")
+
+
+def load_program_speakers() -> dict:
+    data = load_json(PROGRAM_SPEAKERS)
+    if not isinstance(data, dict):
+        raise ValueError("program_speakers.json はobjectで指定してください")
+    return data
+
+
+def resolve_program_speaker(speaker: object, label: str) -> dict:
+    """Return a program speaker; {"ref": id} expands a registered speaker (e.g. the host)."""
+    if not isinstance(speaker, dict):
+        raise ValueError(f"{label} はobjectで指定してください")
+    if "ref" in speaker:
+        if set(speaker) != {"ref"}:
+            raise ValueError(f"{label} は ref だけを指定するか、ref を使わずに全項目を指定してください")
+        registered = load_program_speakers().get(require_text(speaker, "ref"))
+        if not isinstance(registered, dict):
+            raise ValueError(f"{label}.ref が config/program_speakers.json に登録されていません")
+        speaker = registered
+    unknown = sorted(set(speaker) - {"name", "position", "bio", "image"})
+    if unknown:
+        raise ValueError(f"{label} に未対応のfieldがあります: {', '.join(unknown)}")
+    image = speaker.get("image")
+    if not isinstance(image, dict):
+        raise ValueError(f"{label}.image（顔写真）は必須です")
+    return {
+        "name": require_text(speaker, "name"),
+        "position": require_text(speaker, "position"),
+        "bio": require_text(speaker, "bio"),
+        "url": validate_https_url(require_text(image, "url"), f"{label}.image.url"),
+        "alt": require_text(image, "alt"),
+    }
+
+
+def program_session_parts(session: object, label: str) -> tuple[dict, list[dict]]:
+    """Validate one program session: speakers (photo + career bio) and title + description are required."""
+    if not isinstance(session, dict):
+        raise ValueError(f"{label} はobjectで指定してください")
+    unknown = sorted(set(session) - {"time", "company", "title", "description", "speakers"})
+    if unknown:
+        raise ValueError(f"{label} に未対応のfieldがあります: {', '.join(unknown)}")
+    for key in ("time", "company", "title", "description"):
+        require_text(session, key)
+    speakers = [resolve_program_speaker(s, f"{label}.speakers[{i}]")
+                for i, s in enumerate(require_list(session, "speakers"))]
+    return session, speakers
+
+
+def render_program_session(session: dict, label: str) -> str:
+    session, speakers = program_session_parts(session, label)
+    speaker_rows = "".join(fill(seminar_fragment_template("program_speaker"), {
+        "{{PHOTO_URL}}": html.escape(s["url"], quote=True),
+        "{{PHOTO_ALT}}": html.escape(s["alt"], quote=True),
+        "{{NAME}}": html.escape(s["name"]),
+        "{{POSITION}}": html.escape(s["position"]),
+        "{{BIO}}": escaped_multiline(s["bio"]),
+    }) for s in speakers)
+    return fill(seminar_fragment_template("program_session"), {
+        "{{TIME}}": html.escape(session["time"]),
+        "{{COMPANY}}": html.escape(session["company"]),
+        "{{SPEAKERS}}": speaker_rows,
+        "{{TITLE}}": html.escape(session["title"]),
+        "{{DESCRIPTION}}": escaped_multiline(session["description"]),
+    })
 
 
 def render_seminar_block(block: dict, index: int, content: dict, defaults: dict) -> str:
@@ -504,6 +575,12 @@ def render_seminar_block(block: dict, index: int, content: dict, defaults: dict)
         return fill(seminar_block_template(block_type), {"{{TEXT}}": escaped_multiline(require_text(block, "text"))})
     if block_type == "divider":
         return fill(seminar_block_template(block_type), {})
+    if block_type == "program":
+        sessions = "".join(render_program_session(session, f"{label}.sessions[{i}]")
+                           for i, session in enumerate(block["sessions"]))
+        return fill(seminar_block_template(block_type), {
+            "{{HEADING}}": section_heading(optional_text(block, "heading", "プログラム")), "{{SESSIONS}}": sessions
+        })
     rows = "".join(fill(seminar_fragment_template("event_info_row"), {
         "{{LABEL}}": html.escape(item_label), "{{VALUE}}": escaped_multiline(value)
     }) for item_label, value in block["items"].items())
@@ -515,11 +592,14 @@ def render_seminar_block(block: dict, index: int, content: dict, defaults: dict)
 def render_seminar(content: dict, base: str, layout: str, defaults: dict | None = None) -> str:
     defaults = defaults or load_json(EMAIL_DEFAULTS)
     validate_seminar_data(content)
-    blocks = "".join(render_seminar_block(block, index, content, defaults)
-                     for index, block in enumerate(content["blocks"]))
+    rendered = [render_seminar_block(block, index, content, defaults)
+                for index, block in enumerate(content["blocks"])]
+    # A leading hero banner is placed directly under the logo, above the recipient line.
+    top = rendered.pop(0) if content["blocks"][0]["type"] == "hero" else ""
+    blocks = "".join(rendered)
     layout = fill(layout, {"{{BLOCKS}}": blocks})
     replacements = seminar_base_replacements(defaults)
-    replacements.update({"{{TITLE}}": html.escape(require_text(content, "subject")),
+    replacements.update({"{{TITLE}}": html.escape(require_text(content, "subject")), "{{TOP}}": top,
                          "{{PREHEADER}}": html.escape(require_text(content, "preheader")),
                          "{{CONTENT}}": layout})
     return fill(base, replacements).rstrip() + "\n"

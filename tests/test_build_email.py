@@ -117,8 +117,14 @@ class LargeSeminarTests(unittest.TestCase):
         self.assertNotIn("お問い合わせ：", base + layout)
 
     def test_checked_in_forum_html_matches_current_generator(self) -> None:
+        # The checked-in mail.html is a fixed past campaign. The shared base shell may evolve
+        # (spacing etc.), so compare the campaign body between the recipient line and the footer.
+        def body(markup: str) -> str:
+            start = markup.index("</td></tr>", markup.index("本メールは")) + len("</td></tr>")
+            end = markup.index('background-color:#102a4c;font-size:13px;line-height:1.8;color:#d8dee8;')
+            return markup[start:end]
         checked_in = (ROOT / "campaigns/forum-20260910/mail.html").read_text(encoding="utf-8")
-        self.assertEqual(checked_in, self.rendered)
+        self.assertEqual(body(checked_in), body(self.rendered))
 
     def test_common_information_is_not_duplicated_in_campaign_data(self) -> None:
         for key in ("company_name", "department", "contact_name", "postal_code",
@@ -206,7 +212,51 @@ class SeminarBlockTests(unittest.TestCase):
             {"type": "notice", "text": "注意事項"},
             {"type": "divider"},
             {"type": "event_info", "items": {"形式": "オンライン"}},
+            self.program_block(),
         ]
+
+    def program_block(self):
+        return {"type": "program", "sessions": [
+            {"time": "10:00〜10:05", "company": "株式会社Delight Hub", "title": "開会", "description": "趣旨説明",
+             "speakers": [{"ref": "tachihara"}]},
+            {"time": "10:05〜10:45", "company": "A社", "title": "講演タイトル", "description": "講演内容の説明",
+             "speakers": [{"name": "講師 太郎", "position": "A社　代表", "bio": "講師の経歴",
+                           "image": {"url": "https://example.github.io/repo/speaker.png", "alt": "講師 太郎"}}]},
+        ]}
+
+    def test_program_puts_career_beside_photo_and_session_description_below_title(self):
+        content = copy.deepcopy(self.content)
+        content["blocks"] = [self.program_block()]
+        rendered = self.render(content)
+        photo, bio = rendered.index("speaker.png"), rendered.index("講師の経歴")
+        title, description = rendered.index("講演タイトル"), rendered.index("講演内容の説明")
+        self.assertLess(photo, bio)
+        self.assertLess(bio, title)
+        self.assertLess(title, description)
+        self.assertIn("立原 祥貴", rendered)
+        self.assertIn("assets/common/speaker-tachihara.png", rendered)
+
+    def test_program_requires_photo_career_and_description(self):
+        for path, key in (("speaker", "image"), ("speaker", "bio"), ("session", "description")):
+            content = copy.deepcopy(self.content)
+            block = self.program_block()
+            session = block["sessions"][1]
+            del (session["speakers"][0] if path == "speaker" else session)[key]
+            content["blocks"] = [block]
+            with self.subTest(missing=key), self.assertRaises(ValueError):
+                self.render(content)
+
+    def test_program_rejects_unknown_speaker_ref(self):
+        content = copy.deepcopy(self.content)
+        block = self.program_block()
+        block["sessions"][0]["speakers"] = [{"ref": "unknown"}]
+        content["blocks"] = [block]
+        with self.assertRaises(ValueError):
+            self.render(content)
+
+    def test_leading_hero_is_placed_above_recipient_line(self):
+        rendered = self.render()
+        self.assertLess(rendered.index("hero.png"), rendered.index("UD:COMPANY_NAME"))
 
     def test_standard_and_large_presets_generate(self):
         for preset in ("standard", "large"):
@@ -280,6 +330,7 @@ class SeminarBlockTests(unittest.TestCase):
             "image_text_image_cell", "image_text_paragraph", "image_text_text_cell",
             "responsive_image", "section_heading", "session_card",
             "session_keynote_badge", "speaker_cell", "speaker_subtitle", "text_paragraph",
+            "program_session", "program_speaker",
         }
         actual = {path.stem for path in build.SEMINAR_FRAGMENT_TEMPLATE_DIR.glob("*.html")}
         self.assertEqual(actual, expected)
