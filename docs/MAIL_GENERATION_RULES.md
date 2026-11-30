@@ -19,6 +19,19 @@
 - 最新のPR Validationが成功完了する前にauto-mergeを有効化しない。
 - GitHub Pages上の公開HTML検証成功時だけZoho Campaigns Draftを自動作成する。Test Email、予約送信、本番送信は自動化しない。
 
+## 上位の運用ルールとセミナー運営での位置づけ
+
+- 本書は Delight Hub の管理台帳（SPEC-002）で SPEC-058（業務 BIZ-005）として登録されている。共通原則 SPEC-001 と矛盾してはならない。
+- セミナー運営全体では「工程5 集客メルマガ制作・配信」にあたる。開始条件・完了条件・進捗の判定は SPEC-003 の「08_運営フロー」「10_進捗判定」（項目 PRE-05）が正本で、本書には複製しない。
+- 集客開始日（Seminar一覧表 BQ 列）はメルマガの配信実績ではない。配信日・配信回数は推測せず、ユーザーが決めた予定に従う。
+
+### 開催の特定（seminar_id）
+
+- 対象セミナーは、Seminar一覧表の開催日・セミナー名と `seminar_id`（BJ列、形式 `YYYYMMDD-<英数字スラッグ>`）で特定する。候補が複数ある場合や、中止（B列に「【中止】」）の行しかない場合はユーザーに確認する。
+- `seminar_id` はcampaign slug・`zoho_campaign_name` とは別のもので、slug・命名規則は従来どおり（本書の命名規則）。
+- 制作条件の提示に、特定した `seminar_id` を含める。
+- 特定した `seminar_id` は `campaign.json` の任意キー `seminar_id` に記録する（2026-11-30追加。既存campaignには遡って追加しない）。`seminar_id` が無いcampaignも従来どおり有効で、現時点ではValidation・Draft作成の判定には使わない。
+
 ## 制作開始
 
 最初の返答までにGitHubの `AGENTS.md`、本書、[Claude 実務指示書](CLAUDE_OPERATIONS.md)、base / block / fragment、`config/email_defaults.json` と、Google Driveのセミナー概要・開催情報・登壇者・CTA・今回使用する画像候補を確認する。同一セミナーの既存campaignがある場合は、前回の件名・訴求・preset・block構成・CTA/UTM・画像も確認する。
@@ -30,6 +43,7 @@
 - UTM案（最低限 `utm_source` / `utm_medium` / `utm_campaign`。`utm_content` は必要時のみ）
 - 今回使用するDrive画像のファイル名＋用途
 - campaign slugと `zoho_campaign_name`（[命名規則](#zoho-campaigns管理名称の命名規則)）
+- 対象セミナーの `seminar_id`（[開催の特定](#開催の特定seminar_id)）
 - 必要に応じてblock構成の大枠、前回配信との違い
 
 最後に「この制作条件で進めてよいですか？」と1回だけ確認する。CTA本体URLやUTMなど誤誘導につながる重要情報は推測しない。主催企業等から指定されたCTA/UTMはそのまま使用する。
