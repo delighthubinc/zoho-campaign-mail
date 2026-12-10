@@ -1,0 +1,30 @@
+{
+  "campaign_slug": "20261214-camphor-tree-20261211",
+  "seminar_id": "20261214-camphor-tree",
+  "zoho_campaign_name": "20261211配信_20261214開催2回目_元国税出身の税理士が語る事業承継戦略",
+  "template_type": "seminar",
+  "preset": "large",
+  "subject": "【12/14無料】事業承継の「期限」、間に合いますか？",
+  "preheader": "令和9年が期限の、事業承継税制の特例措置。計画の提出から実行までわずか3か月です。3つの承継ルートで変わる税金を、元国税・税理士が解説します。",
+  "cta": {
+    "label": "無料でセミナーに申し込む",
+    "base_url": "https://propcamp.jp/seminar/20261214-camphor-tree/",
+    "utm": {
+      "source": "delighthub",
+      "medium": "email",
+      "campaign": "seminar_20261214_camphor_tree",
+      "content": "mail2"
+    }
+  },
+  "content_source": "fixed_html",
+  "images": [
+    {
+      "url": "https://delighthubinc.github.io/zoho-campaign-mail/campaigns/20261214-camphor-tree-20261211/images/20261214_banner.jpg",
+      "alt": "元国税出身の税理士が語る、事業承継戦略　2026年12月14日（月）11:00〜11:45　オンライン開催・無料"
+    },
+    {
+      "url": "https://delighthubinc.github.io/zoho-campaign-mail/campaigns/20261214-camphor-tree-20261211/images/speaker-yokoyama.png",
+      "alt": "横山 圭介 氏"
+    }
+  ]
+}
