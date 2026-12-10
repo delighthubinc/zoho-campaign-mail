@@ -107,6 +107,20 @@ class V2WorkflowSafetyTests(unittest.TestCase):
         for forbidden in ("sendcampaign", "schedulecampaign", "test email"):
             self.assertNotIn(forbidden, lowered)
 
+    def test_recipient_test_draft_is_admin_gated_and_draft_only(self):
+        workflow = (ROOT / ".github/workflows/zoho-recipients-test-draft.yml").read_text(encoding="utf-8")
+        self.assertIn("workflow_dispatch:", workflow)
+        self.assertNotIn("push:", workflow)
+        self.assertNotIn("pull_request", workflow)
+        self.assertIn("access.data.permission !== 'admin'", workflow)
+        self.assertIn("CREATE_TEST_DRAFT", workflow)
+        self.assertIn("ref: main", workflow)
+        self.assertIn('--segment "$SEGMENT"', workflow)
+        self.assertIn("--dry-run", workflow)
+        lowered = workflow.lower()
+        for forbidden in ("sendcampaign", "schedulecampaign", "issues: write", "contents: write"):
+            self.assertNotIn(forbidden, lowered)
+
     def test_normal_pipeline_records_created_state(self):
         workflow = (ROOT / ".github/workflows/publish-and-create-draft.yml").read_text(encoding="utf-8")
         self.assertIn("if: needs.discover.outputs.campaigns != '[]'", workflow)

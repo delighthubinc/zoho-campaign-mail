@@ -20,6 +20,9 @@ SECRET_NAMES = ("ZOHO_CLIENT_ID", "ZOHO_CLIENT_SECRET", "ZOHO_REFRESH_TOKEN")
 CREATE_CAMPAIGN_PATH = "/api/v1.1/createCampaign"
 TIMEOUT_SECONDS = 30
 SAFE_PROVIDER_CODE_RE = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
+SEGMENT_ID_RE = re.compile(r"^[0-9]{1,30}$")
+RECIPIENT_KINDS = ("mailing_lists", "segments")
+RECIPIENT_LABELS = {"mailing_lists": "配信リスト", "segments": "セグメント"}
 
 
 class DraftError(Exception):
@@ -127,6 +130,68 @@ def validate_config(config: dict) -> None:
             raise DraftError("mailing_lists のリスト名とlistkeyは空でない文字列にしてください")
         reject_placeholder(listkey.strip(), f"mailing_lists.{name}")
 
+    segments = config.get("segments", {})
+    if not isinstance(segments, dict):
+        raise DraftError("segments は「セグメント名: セグメントID」のobjectで指定してください")
+    for name, segment_id in segments.items():
+        if not isinstance(name, str) or not name.strip() or not isinstance(segment_id, str) or not segment_id.strip():
+            raise DraftError("segments のセグメント名とIDは空でない文字列にしてください")
+        reject_placeholder(segment_id.strip(), f"segments.{name}")
+        if not SEGMENT_ID_RE.fullmatch(segment_id.strip()):
+            raise DraftError(f"segments.{name} のIDは数字のみで指定してください")
+
+    default_kind, default_names = parse_recipients(config.get("default_recipients"), "default_recipients")
+    check_recipient_names(config, default_kind, default_names, "default_recipients")
+
+
+def parse_recipients(value: object, label: str) -> tuple[str, list[str]]:
+    """Return (kind, names) for {"mailing_lists": [...]} or {"segments": [...]}.
+
+    Lists and segments are never mixed: Zoho gives list_details precedence over
+    segments when both are sent, so a mixed request would silently widen or
+    change the audience.
+    """
+    if not isinstance(value, dict) or len(value) != 1:
+        raise DraftError(f"{label} は mailing_lists または segments のどちらか1つだけを持つobjectで指定してください")
+    kind, names = next(iter(value.items()))
+    if kind not in RECIPIENT_KINDS:
+        raise DraftError(f"{label} のキーは mailing_lists または segments にしてください")
+    if not isinstance(names, list) or not names or not all(isinstance(x, str) and x.strip() for x in names):
+        raise DraftError(f"{label}.{kind} は空でない文字列配列で指定してください")
+    names = [x.strip() for x in names]
+    if len(names) != len(set(names)):
+        raise DraftError(f"{label}.{kind} に重複があります")
+    return kind, names
+
+
+def check_recipient_names(config: dict, kind: str, names: list[str], label: str) -> None:
+    configured = config.get(kind) or {}
+    unknown = [name for name in names if name not in configured]
+    if unknown:
+        raise DraftError(f"{label} に未設定の{RECIPIENT_LABELS[kind]}があります: " + ", ".join(unknown))
+
+
+def resolve_recipients(config: dict, args: argparse.Namespace, campaign: dict | None) -> tuple[str, list[str], str]:
+    """CLI > campaign.json recipients > config default_recipients."""
+    cli_lists = getattr(args, "mailing_list", None) or []
+    cli_segments = getattr(args, "segment", None) or []
+    if cli_lists and cli_segments:
+        raise DraftError("--mailing-list と --segment は同時に指定できません")
+    if cli_lists:
+        kind, names = parse_recipients({"mailing_lists": cli_lists}, "--mailing-list")
+        source = "cli"
+    elif cli_segments:
+        kind, names = parse_recipients({"segments": cli_segments}, "--segment")
+        source = "cli"
+    elif campaign is not None and "recipients" in campaign:
+        kind, names = parse_recipients(campaign["recipients"], "campaign.recipients")
+        source = "campaign.json"
+    else:
+        kind, names = parse_recipients(config.get("default_recipients"), "default_recipients")
+        source = "default"
+    check_recipient_names(config, kind, names, source)
+    return kind, names, source
+
 
 def content_url(config: dict, slug: str) -> str:
     base = require_text(config, "github_pages_base_url").rstrip("/") + "/"
@@ -138,17 +203,14 @@ def content_url(config: dict, slug: str) -> str:
 
 
 def build_payload(config: dict, args: argparse.Namespace) -> dict[str, str]:
-    selected_names = args.mailing_list
-    if len(selected_names) != len(set(selected_names)):
-        raise DraftError("--mailing-list が重複しています")
-    configured_lists: dict = config["mailing_lists"]
-    unknown = [name for name in selected_names if name not in configured_lists]
-    if unknown:
-        raise DraftError("未設定の配信リストです: " + ", ".join(unknown))
-    # Zoho expects each listkey as a property whose value is an empty array.
-    # It does not accept {"listkey": ["key1", "key2"]} for this endpoint.
-    list_details = {configured_lists[name]: [] for name in selected_names}
-    return {
+    kind = getattr(args, "recipient_kind", None)
+    names = getattr(args, "recipient_names", None)
+    if kind is None:
+        kind, names, _ = resolve_recipients(config, args, None)
+    else:
+        kind, names = parse_recipients({kind: names}, "recipients")
+        check_recipient_names(config, kind, names, "recipients")
+    payload = {
         "resfmt": "json",
         "campaignname": args.campaign_name.strip(),
         "subject": args.subject.strip(),
@@ -157,8 +219,17 @@ def build_payload(config: dict, args: argparse.Namespace) -> dict[str, str]:
         "reply_to": config["reply_to"],
         "content_url": content_url(config, args.campaign_slug),
         "topicId": config["topic"]["id"],
-        "list_details": json.dumps(list_details, ensure_ascii=False, separators=(",", ":")),
     }
+    if kind == "mailing_lists":
+        # Zoho expects each listkey as a property whose value is an empty array.
+        # It does not accept {"listkey": ["key1", "key2"]} for this endpoint.
+        list_details = {config["mailing_lists"][name]: [] for name in names}
+        payload["list_details"] = json.dumps(list_details, ensure_ascii=False, separators=(",", ":"))
+    else:
+        # Documented format: segments=[segmentid1,segmentid2]. list_details is
+        # deliberately omitted because Zoho gives lists precedence over segments.
+        payload["segments"] = "[" + ",".join(config["segments"][name].strip() for name in names) + "]"
+    return payload
 
 
 def request_json(url: str, data: dict[str, str], headers: dict[str, str] | None = None) -> dict:
@@ -204,9 +275,14 @@ def access_token(config: dict, secrets: dict[str, str]) -> str:
 
 
 def redacted_summary(
-    config: dict, payload: dict[str, str], campaign_slug: str, selected_lists: list[str]
+    config: dict,
+    payload: dict[str, str],
+    campaign_slug: str,
+    recipient_kind: str,
+    recipient_names: list[str],
+    recipient_source: str = "cli",
 ) -> dict:
-    return {
+    summary = {
         "operation": "createCampaign (Draft作成のみ)",
         "endpoint": config["campaigns_base_url"].rstrip("/") + CREATE_CAMPAIGN_PATH,
         "resfmt": payload["resfmt"],
@@ -217,10 +293,18 @@ def redacted_summary(
         "from_email": payload["from_email"],
         "reply_to": payload["reply_to"],
         "topic": config["topic"],
-        "mailing_lists": selected_lists,
-        "list_details": json.loads(payload["list_details"]),
+        "recipients": {
+            "kind": recipient_kind,
+            "names": recipient_names,
+            "source": recipient_source,
+        },
         "content_url": payload["content_url"],
     }
+    if "list_details" in payload:
+        summary["list_details"] = json.loads(payload["list_details"])
+    if "segments" in payload:
+        summary["segments"] = payload["segments"]
+    return summary
 
 
 def safe_provider_code(value: object, sensitive_values: tuple[str, ...] = ()) -> str:
@@ -268,7 +352,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--campaign-slug")
     parser.add_argument("--campaign-name")
     parser.add_argument("--subject")
-    parser.add_argument("--mailing-list", action="append", help="省略時は設定のdefault_mailing_lists")
+    parser.add_argument("--mailing-list", action="append", help="配信リスト名（--segmentとは併用不可）")
+    parser.add_argument("--segment", action="append", help="セグメント名（--mailing-listとは併用不可）。どちらも省略時はcampaign.jsonのrecipients、無ければ設定のdefault_recipients")
     parser.add_argument("--dry-run", action="store_true", help="OAuth通信もDraft作成も行わず設定だけを検証")
     return parser.parse_args()
 
@@ -278,16 +363,13 @@ def main() -> int:
     try:
         config = load_json(args.config)
         validate_config(config)
+        campaign = None
         if args.campaign_file:
             campaign = load_json(args.campaign_file)
             args.campaign_slug = require_text(campaign, "campaign_slug", "campaign")
             args.campaign_name = require_text(campaign, "zoho_campaign_name", "campaign")
             args.subject = require_text(campaign, "subject", "campaign")
-        if not args.mailing_list:
-            defaults = config.get("default_mailing_lists")
-            if not isinstance(defaults, list) or not defaults or not all(isinstance(x, str) and x for x in defaults):
-                raise DraftError("default_mailing_listsを空でない文字列配列で設定してください")
-            args.mailing_list = defaults
+        args.recipient_kind, args.recipient_names, recipient_source = resolve_recipients(config, args, campaign)
         if not isinstance(args.campaign_slug, str) or not SLUG_RE.fullmatch(args.campaign_slug):
             raise DraftError("campaign-slug は小文字英数字とハイフン（最大80文字）で指定してください")
         if not isinstance(args.campaign_name, str) or not isinstance(args.subject, str) or not args.campaign_name.strip() or not args.subject.strip():
@@ -296,7 +378,10 @@ def main() -> int:
         if args.dry_run:
             print(
                 json.dumps(
-                    redacted_summary(config, payload, args.campaign_slug, args.mailing_list),
+                    redacted_summary(
+                        config, payload, args.campaign_slug,
+                        args.recipient_kind, args.recipient_names, recipient_source,
+                    ),
                     ensure_ascii=False,
                     indent=2,
                 )
@@ -305,6 +390,9 @@ def main() -> int:
             return 0
 
         print("operation=createCampaign_draft_only")
+        print(
+            f"recipients={args.recipient_kind}:{' / '.join(args.recipient_names)} (source={recipient_source})"
+        )
         secrets = load_secrets(args.env_file)
         token = access_token(config, secrets)
         endpoint = config["campaigns_base_url"].rstrip("/") + CREATE_CAMPAIGN_PATH

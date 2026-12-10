@@ -28,6 +28,16 @@ class CampaignValidationTests(unittest.TestCase):
         self.assertIn("仮URL", errors)
         self.assertIn("Secret", errors)
 
+    def test_recipients_are_optional_and_checked_against_zoho_config(self):
+        self.assertNotIn("recipients", self.data)
+        self.data["recipients"] = {"segments": ["全連絡先"]}
+        self.assertEqual(module.validate(self.data, self.document), [])
+        for bad in ({"segments": ["存在しないセグメント"]}, {"segments": []},
+                    {"segments": ["全連絡先"], "mailing_lists": ["過去リスト（新）"]}):
+            with self.subTest(recipients=bad):
+                self.data["recipients"] = bad
+                self.assertIn("配信先", "\n".join(module.validate(self.data, self.document)))
+
     def test_unknown_content_source_is_rejected_fail_closed(self):
         self.data["content_source"] = "generated"
         self.assertIn("fixed_html", "\n".join(module.validate(self.data, self.document)))

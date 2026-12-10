@@ -68,7 +68,7 @@ class DraftPayloadTests(unittest.TestCase):
         )
 
         summary = draft.redacted_summary(
-            self.config, payload, self.args.campaign_slug, self.args.mailing_list
+            self.config, payload, self.args.campaign_slug, "mailing_lists", self.args.mailing_list
         )
         self.assertEqual(summary["campaign_slug"], "2026-example")
         self.assertEqual(summary["resfmt"], "json")
@@ -88,15 +88,15 @@ class DraftPayloadTests(unittest.TestCase):
             self.assertEqual(draft.main(), 0)
         self.assertEqual(output.getvalue().count('"resfmt": "json"'), 1)
 
-    def test_defaults_build_the_same_list_details_as_explicit_selection(self) -> None:
-        defaults = self.config["default_mailing_lists"]
+    def test_default_recipients_are_the_all_contacts_segment(self) -> None:
+        self.assertEqual(self.config["default_recipients"], {"segments": ["全連絡先"]})
         default_args = argparse.Namespace(**vars(self.args))
-        default_args.mailing_list = defaults
-
-        self.assertEqual(
-            draft.build_payload(self.config, default_args)["list_details"],
-            draft.build_payload(self.config, self.args)["list_details"],
-        )
+        default_args.mailing_list = None
+        kind, names, source = draft.resolve_recipients(self.config, default_args, None)
+        self.assertEqual((kind, names, source), ("segments", ["全連絡先"], "default"))
+        payload = draft.build_payload(self.config, default_args)
+        self.assertNotIn("list_details", payload)
+        self.assertEqual(payload["segments"], "[" + self.config["segments"]["全連絡先"] + "]")
 
     def test_numeric_and_string_success_codes_are_accepted(self) -> None:
         for code in (200, "200"):
@@ -289,8 +289,106 @@ class DraftPayloadTests(unittest.TestCase):
         self.assertEqual(
             set(options),
             {"--config", "--env-file", "--campaign-file", "--campaign-slug",
-             "--campaign-name", "--subject", "--mailing-list", "--dry-run"},
+             "--campaign-name", "--subject", "--mailing-list", "--segment", "--dry-run"},
         )
+
+
+
+class RecipientSelectionTests(unittest.TestCase):
+    """Lists and segments are never mixed; unknown names fail closed."""
+
+    def setUp(self) -> None:
+        self.config = json.loads((ROOT / "config" / "zoho.json").read_text(encoding="utf-8"))
+        self.config["segments"] = {"全連絡先": "1001", "経営者": "1002", "責任者": "1003"}
+        self.config["default_recipients"] = {"segments": ["全連絡先"]}
+        draft.validate_config(self.config)
+        self.args = argparse.Namespace(
+            campaign_slug="2026-example", campaign_name="テストDraft", subject="テスト件名",
+            mailing_list=None, segment=None,
+        )
+
+    def payload_for(self, campaign: dict | None) -> dict:
+        args = argparse.Namespace(**vars(self.args))
+        args.recipient_kind, args.recipient_names, _ = draft.resolve_recipients(self.config, args, campaign)
+        return draft.build_payload(self.config, args)
+
+    def test_default_is_used_when_campaign_has_no_recipients(self) -> None:
+        payload = self.payload_for({"campaign_slug": "2026-example"})
+        self.assertEqual(payload["segments"], "[1001]")
+        self.assertNotIn("list_details", payload)
+
+    def test_campaign_segments_override_default_in_order(self) -> None:
+        payload = self.payload_for({"recipients": {"segments": ["経営者", "責任者"]}})
+        self.assertEqual(payload["segments"], "[1002,1003]")
+        self.assertNotIn("list_details", payload)
+
+    def test_campaign_mailing_lists_send_list_details_only(self) -> None:
+        payload = self.payload_for({"recipients": {"mailing_lists": ["過去リスト（新）"]}})
+        self.assertNotIn("segments", payload)
+        self.assertEqual(
+            json.loads(payload["list_details"]),
+            {"3zed9d3e291d576c454137d73c7861ad5f164ac0b4207463f0d7d28a805d92174b": []},
+        )
+
+    def test_cli_overrides_campaign_and_cannot_mix_kinds(self) -> None:
+        args = argparse.Namespace(**vars(self.args))
+        args.segment = ["責任者"]
+        self.assertEqual(
+            draft.resolve_recipients(self.config, args, {"recipients": {"segments": ["経営者"]}}),
+            ("segments", ["責任者"], "cli"),
+        )
+        args.mailing_list = ["過去リスト（新）"]
+        with self.assertRaises(draft.DraftError):
+            draft.resolve_recipients(self.config, args, None)
+
+    def test_invalid_recipients_fail_closed(self) -> None:
+        for recipients in (
+            {"segments": ["存在しない"]},
+            {"segments": []},
+            {"segments": ["経営者", "経営者"]},
+            {"segments": ["経営者"], "mailing_lists": ["過去リスト（新）"]},
+            {"lists": ["過去リスト（新）"]},
+            ["経営者"],
+            {"segments": "経営者"},
+        ):
+            with self.subTest(recipients=recipients):
+                with self.assertRaises(draft.DraftError):
+                    self.payload_for({"recipients": recipients})
+
+    def test_config_rejects_bad_segment_ids_and_default(self) -> None:
+        for segments, default in (
+            ({"全連絡先": "REPLACE_WITH_SEGMENT_ID"}, {"segments": ["全連絡先"]}),
+            ({"全連絡先": "17155abc"}, {"segments": ["全連絡先"]}),
+            ({"全連絡先": "1001"}, {"segments": ["未設定"]}),
+            ({"全連絡先": "1001"}, None),
+        ):
+            with self.subTest(segments=segments, default=default):
+                config = dict(self.config, segments=segments, default_recipients=default)
+                with self.assertRaises(draft.DraftError):
+                    draft.validate_config(config)
+
+    def test_dry_run_summary_reports_recipients_from_campaign_file(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            config_file = Path(directory) / "zoho.json"
+            config_file.write_text(json.dumps(self.config, ensure_ascii=False), encoding="utf-8")
+            campaign_file = Path(directory) / "campaign.json"
+            campaign_file.write_text(json.dumps({
+                "campaign_slug": "2026-example", "zoho_campaign_name": "テストDraft",
+                "subject": "テスト件名", "recipients": {"segments": ["経営者"]},
+            }, ensure_ascii=False), encoding="utf-8")
+            argv = ["create_zoho_draft.py", "--config", str(config_file),
+                    "--campaign-file", str(campaign_file), "--dry-run"]
+            output = StringIO()
+            with patch.object(draft.sys, "argv", argv), patch.object(
+                draft, "load_secrets", side_effect=AssertionError("must not load secrets")
+            ), redirect_stdout(output):
+                self.assertEqual(draft.main(), 0)
+        summary = json.loads(output.getvalue().split("\ndry-run:", 1)[0])
+        self.assertEqual(
+            summary["recipients"], {"kind": "segments", "names": ["経営者"], "source": "campaign.json"}
+        )
+        self.assertEqual(summary["segments"], "[1002]")
+        self.assertNotIn("list_details", summary)
 
 
 if __name__ == "__main__":
