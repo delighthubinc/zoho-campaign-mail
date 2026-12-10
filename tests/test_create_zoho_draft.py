@@ -88,15 +88,24 @@ class DraftPayloadTests(unittest.TestCase):
             self.assertEqual(draft.main(), 0)
         self.assertEqual(output.getvalue().count('"resfmt": "json"'), 1)
 
-    def test_default_recipients_are_the_all_contacts_segment(self) -> None:
-        self.assertEqual(self.config["default_recipients"], {"segments": ["全連絡先"]})
+    def test_default_recipients_are_the_two_verified_lists(self) -> None:
+        # Segment-only createCampaign returned provider_code=7006 on campaigns.zoho.jp
+        # (run 48455015225), so the default stays on the verified list_details path.
+        self.assertEqual(
+            self.config["default_recipients"],
+            {"mailing_lists": ["過去リスト（新）", "CRMから連携されたリスト"]},
+        )
         default_args = argparse.Namespace(**vars(self.args))
         default_args.mailing_list = None
         kind, names, source = draft.resolve_recipients(self.config, default_args, None)
-        self.assertEqual((kind, names, source), ("segments", ["全連絡先"], "default"))
+        self.assertEqual(source, "default")
+        self.assertEqual(kind, "mailing_lists")
         payload = draft.build_payload(self.config, default_args)
-        self.assertNotIn("list_details", payload)
-        self.assertEqual(payload["segments"], "[" + self.config["segments"]["全連絡先"] + "]")
+        self.assertNotIn("segments", payload)
+        self.assertEqual(
+            draft.build_payload(self.config, default_args)["list_details"],
+            draft.build_payload(self.config, self.args)["list_details"],
+        )
 
     def test_numeric_and_string_success_codes_are_accepted(self) -> None:
         for code in (200, "200"):

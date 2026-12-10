@@ -44,7 +44,7 @@
 - 今回使用するDrive画像のファイル名＋用途
 - campaign slugと `zoho_campaign_name`（[命名規則](#zoho-campaigns管理名称の命名規則)）
 - 対象セミナーの `seminar_id`（[開催の特定](#開催の特定seminar_id)）
-- 配信先（[配信先の指定](#配信先の指定recipients)）。毎回「今回の配信先はデフォルト（全連絡先）でよいですか？」と明示し、絞り込む場合は使用するセグメント名を示す
+- 配信先（[配信先の指定](#配信先の指定recipients)）。毎回「今回の配信先はデフォルト（過去リスト（新）＋CRMから連携されたリスト）でよいですか？」と明示する。セグメントで絞り込みたい場合は、下記の「セグメント指定の現状」に従う
 - 必要に応じてblock構成の大枠、前回配信との違い
 
 最後に「この制作条件で進めてよいですか？」と1回だけ確認する。CTA本体URLやUTMなど誤誘導につながる重要情報は推測しない。主催企業等から指定されたCTA/UTMはそのまま使用する。
@@ -53,15 +53,19 @@
 
 ### 配信先の指定（recipients）
 
-2026-12-10追加。Draftの配信先はZoho Campaignsのセグメント（またはリスト）で指定する。
+2026-12-10追加。Draftの配信先は `config/zoho.json` の `default_recipients` を既定とし、campaignごとに `campaign.json` の任意キー `recipients` で変更できる仕組みを持つ。
 
-- 配信先の候補は `config/zoho.json` の `segments`（セグメント名 → セグメントID）と `mailing_lists`（リスト名 → listkey）に登録されたものだけ。セグメントの作成・条件変更はZoho Campaigns画面でユーザーが行い、追加したらIDを `config/zoho.json` に登録する（システム変更PR）。
-- デフォルトは `config/zoho.json` の `default_recipients`（`{"segments": ["全連絡先"]}`）。`全連絡先` はZoho Campaignsの全連絡先（メールアドレスが空ではない）を対象とするセグメント。
-- 今回だけ配信先を変える場合は、`campaign.json` に任意キー `recipients` を書く。例：`"recipients": {"segments": ["【役職】責任者向け", "【役職】空欄"]}`。キーが無ければデフォルトを使う。
-- `recipients` は `segments` か `mailing_lists` のどちらか一方だけを持つ（Zohoはリストとセグメントを両方渡すとリストを優先するため、混在させない）。未登録の名前・空配列・重複はValidationとDraft作成の両方で拒否する。
+- 既定は `{"mailing_lists": ["過去リスト（新）", "CRMから連携されたリスト"]}`（従来どおりの2リスト）。
+- `recipients` は `segments` か `mailing_lists` のどちらか一方だけを持つ（Zohoはリストとセグメントを両方渡すとリストを優先するため、混在させない）。`config/zoho.json` に未登録の名前・空配列・重複はValidationとDraft作成の両方で拒否する。
+- 配信先は誤送信に直結する重要情報として扱い、推測で絞り込まない。ユーザーが①で承認した配信先だけを扱う。
+- Draft作成後の最終報告に、実際の配信先（既定かどうか、名前）を含める。ユーザーはTest Email前にZoho CampaignsのDraftで配信先と対象件数を確認する。
+
+#### セグメント指定の現状（2026-12-10 検証）
+
+- `config/zoho.json` の `segments` に、Zoho Campaigns上のセグメント（全連絡先／【役職】経営者のみ／【役職】責任者向け／【役職】担当者向け／【役職】空欄）のIDを登録済み。
+- ただし、createCampaign APIにセグメントだけを渡す方式（`segments=[id]`）は、campaigns.zoho.jpで `provider_code=7006` のエラーとなりDraftを作成できなかった（検証workflow run 48455015225）。原因・正しい指定方法は未確認。
+- 検証で成功するまで、`campaign.json` に `recipients.segments` を書かない。セグメントで絞り込む配信は、既定のリストでDraftを作成したうえで、ユーザーがZoho Campaigns画面でDraftの配信先をセグメントに変更する。①で絞り込みを承認した場合、Claudeは最終報告でその変更が必要であることと、対象セグメント名を明示する。
 - 役職セグメントの使い分け：`【役職】経営者のみ` は `【役職】責任者向け`（経営者・役員／部長／課長・マネージャー）の一部なので、どちらか一方を選ぶ。役職が空欄の連絡先は `【役職】空欄` を併せて選んだときだけ含まれる。7区分以外の値が入った連絡先（2026-12-10時点で約470件）は役職セグメントのどれにも入らない。
-- 配信先は誤送信に直結する重要情報として扱い、推測で絞り込まない。ユーザーが①で承認した配信先だけを `campaign.json` に書く。
-- Draft作成後の最終報告に、実際に指定した配信先（デフォルトかどうか、セグメント名）を含める。ユーザーはTest Email前にZoho CampaignsのDraftで配信先と対象件数を確認する。
 
 ## 画像取込
 

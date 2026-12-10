@@ -8,7 +8,7 @@
 
 - セミナー告知メールは `templates/base/email.html`、`templates/seminar/blocks/*.html`、`templates/seminar/fragments/*.html` を標準部品として使い、毎回ゼロから独自デザインを作らない。
 - 新規セミナーは `template_type: seminar`、presetは `standard` / `large` を初期構成案として使える。FIX後の表示正本は `campaigns/<slug>/mail.html`。
-- `campaign.json` はcampaign識別、Zoho管理名、subject、preheader、CTA/UTM、画像manifest等の管理・Validation・automation用で、HTML生成元ではない。通常 `content_source` は `fixed_html`。配信先を既定（全連絡先）から変える場合だけ任意キー `recipients` を書く（`docs/MAIL_GENERATION_RULES.md` の配信先の指定）。
+- `campaign.json` はcampaign識別、Zoho管理名、subject、preheader、CTA/UTM、画像manifest等の管理・Validation・automation用で、HTML生成元ではない。通常 `content_source` は `fixed_html`。配信先を既定（2リスト）から変える場合だけ任意キー `recipients` を書く（`docs/MAIL_GENERATION_RULES.md` の配信先の指定）。
 - `scripts/build_email.py` は初期HTML生成・標準デザイン参照・開発テスト用途。FIX済み `mail.html` を再生成しない。
 - 開催日時、CTA本体URL、UTM、配信日、配信回数等の重要情報は推測しない。
 
