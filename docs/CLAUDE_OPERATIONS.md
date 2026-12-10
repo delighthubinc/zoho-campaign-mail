@@ -59,7 +59,7 @@ Google Drive（セミナー素材フォルダ配下の該当セミナーフォ�
 - CTA本体URLとUTM（主催企業指定がある場合はその値をそのまま使う。同一セミナーの2通目以降は原則として前回と同じ値）
 - 使用するDrive画像のファイル名・file ID・用途
 - 推奨block構成、前回配信との違い、主訴求3〜5案、件名の方向性
-- 配信先：「今回の配信先はデフォルト（全連絡先）でよいですか？」と明示する。絞り込む場合は `config/zoho.json` の `segments` に登録済みのセグメント名から選んで示す（[配信先の指定](MAIL_GENERATION_RULES.md#配信先の指定recipients)）。未登録のセグメントは使えないため、必要ならシステム変更として先に登録する
+- 配信先：「今回の配信先はデフォルト（過去リスト（新）＋CRMから連携されたリスト）でよいですか？」と明示する。セグメントで絞り込む場合は登録済みのセグメント名から選んで示す。現在はAPIでのセグメント指定が未検証のため、Draftは既定のリストで作成し、ユーザーがZoho画面で配信先をセグメントに変更する（[セグメント指定の現状](MAIL_GENERATION_RULES.md#セグメント指定の現状2026-12-10-検証)）
 
 制作条件の承認をもって、次の画像取込（mainへのActionsによる画像commitを含む）を実行してよい。
 
@@ -120,7 +120,7 @@ gh api --method POST repos/delighthubinc/zoho-campaign-mail/actions/workflows/im
 1. FIXされたHTMLのSHA-256を記録する。以後このhashが変わる操作をしない（再生成・整形・改行変換を含む）。
 2. 最新mainをfetchし、`git switch -c campaign/<slug> --no-track origin/main` で作業branchを作成する。
 3. FIX済みHTMLを `campaigns/<slug>/mail.html` へそのままコピーし、hash一致を確認する。
-4. `campaigns/<slug>/campaign.json` を作成する（`campaign_slug`、`zoho_campaign_name`、`template_type`、`preset`、`subject`、`preheader`、`cta`、`content_source: "fixed_html"`、`images`）。①で配信先をデフォルト以外にすると承認された場合だけ、`recipients`（例：`{"segments": ["【役職】責任者向け"]}`）を追加する。デフォルトの場合は `recipients` を書かない。subject・preheaderはHTMLの `<title>`・非表示preheaderと完全一致、`images` のURL・altはHTMLと一致させる。
+4. `campaigns/<slug>/campaign.json` を作成する（`campaign_slug`、`zoho_campaign_name`、`template_type`、`preset`、`subject`、`preheader`、`cta`、`content_source: "fixed_html"`、`images`）。デフォルトの配信先の場合は `recipients` を書かない。`recipients.segments` はAPIでの指定が検証で成功するまで使わない。subject・preheaderはHTMLの `<title>`・非表示preheaderと完全一致、`images` のURL・altはHTMLと一致させる。
 5. 検証を実行する。
 
 ```bash
@@ -164,7 +164,7 @@ gh api --method POST repos/delighthubinc/zoho-campaign-mail/pulls --input pr.jso
 
 Validation失敗、auto-merge未実行、Pages未完了、Draft作成失敗のいずれかでは、そこで停止して失敗箇所を報告する。再実行やworkflowの手動起動は、ユーザーの許可なく行わない。
 
-Draft作成が成功したら、最終報告ではDraft作成の成功結果（上表の確認結果）、`zoho_campaign_name`、配信先（デフォルトの全連絡先か、指定したセグメント名）を提示する。
+Draft作成が成功したら、最終報告ではDraft作成の成功結果（上表の確認結果）、`zoho_campaign_name`、配信先（Draftに設定された配信先と、①でセグメント絞り込みを承認した場合はZoho画面で変更が必要なセグメント名）を提示する。
 
 ## 9. ⑩ ユーザーの手動操作
 

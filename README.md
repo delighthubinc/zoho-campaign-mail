@@ -58,7 +58,7 @@ cp .env.example .env
 
 `.env` に3つのOAuth値を設定します。実運用のTopic ID、listkey、From、Reply-To、GitHub Pages Base URLは、非機密の固定値として `config/zoho.json` に設定済みです。
 
-`mailing_lists` は「表示名 → listkey」、`segments` は「セグメント名 → セグメントID」の対応で、配信先が増えた場合も項目を追加できます。Draftの配信先は `default_recipients`（全連絡先セグメント）が既定で、campaignごとに `campaign.json` の `recipients` で変更できます（[配信先の指定](docs/MAIL_GENERATION_RULES.md#配信先の指定recipients)）。
+`mailing_lists` は「表示名 → listkey」、`segments` は「セグメント名 → セグメントID」の対応で、配信先が増えた場合も項目を追加できます。Draftの配信先は `default_recipients`（過去リスト（新）＋CRMから連携されたリスト）が既定で、campaignごとに `campaign.json` の `recipients` で変更できます。セグメント指定は検証中です（[配信先の指定](docs/MAIL_GENERATION_RULES.md#配信先の指定recipients)）。
 
 ## 1. HTMLプレビュー前に画像を取り込む
 
