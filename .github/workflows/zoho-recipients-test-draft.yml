@@ -1,0 +1,86 @@
+name: TEST - Create Zoho Draft for Recipient Check
+
+# 配信先（セグメント／リスト）指定が Zoho Campaigns で意図どおり反映されるかを
+# 確認するための検証専用workflow。Draftを1件作成するだけで、メールは送信しない。
+# 作成された検証用Draftは、ユーザーがZoho Campaignsで配信先を確認したあと削除する。
+
+on:
+  workflow_dispatch:
+    inputs:
+      content_campaign_slug:
+        description: 本文として使う公開済みcampaign slug（mainに存在し、Pagesで公開済みのもの）
+        required: true
+        type: string
+      segment:
+        description: 検証するセグメント名（config/zoho.json の segments のキー）
+        required: true
+        type: string
+        default: 全連絡先
+      confirmation:
+        description: 検証用Draftを1件作成することを確認し CREATE_TEST_DRAFT と入力
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zoho-recipients-test-draft
+  cancel-in-progress: false
+
+jobs:
+  create-test-draft:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Require repository administrator and explicit confirmation
+        uses: actions/github-script@v7
+        env:
+          CONFIRMATION: ${{ inputs.confirmation }}
+        with:
+          script: |
+            if (process.env.CONFIRMATION !== 'CREATE_TEST_DRAFT') {
+              return core.setFailed('Exact confirmation was not supplied');
+            }
+            const access = await github.rest.repos.getCollaboratorPermissionLevel({
+              owner: context.repo.owner, repo: context.repo.repo, username: context.actor
+            });
+            if (access.data.permission !== 'admin') {
+              return core.setFailed('Only repository administrators may create a test Draft');
+            }
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - name: Validate inputs against main
+        env:
+          SLUG: ${{ inputs.content_campaign_slug }}
+          SEGMENT: ${{ inputs.segment }}
+        run: |
+          [[ "$SLUG" =~ ^[a-z0-9][a-z0-9-]{0,79}$ ]]
+          test -f "campaigns/$SLUG/mail.html"
+          jq -e --arg s "$SEGMENT" '.segments | has($s)' config/zoho.json > /dev/null
+      - name: Dry-run the recipient payload (no external call)
+        env:
+          SLUG: ${{ inputs.content_campaign_slug }}
+          SEGMENT: ${{ inputs.segment }}
+        run: |
+          python scripts/create_zoho_draft.py --dry-run \
+            --campaign-slug "$SLUG" \
+            --campaign-name "[検証]配信先テスト_${SEGMENT}_run${{ github.run_id }}" \
+            --subject "[検証] 配信先テスト（送信しないでください）" \
+            --segment "$SEGMENT"
+      - name: Create one test Draft (never sends mail)
+        env:
+          ZOHO_CLIENT_ID: ${{ secrets.ZOHO_CLIENT_ID }}
+          ZOHO_CLIENT_SECRET: ${{ secrets.ZOHO_CLIENT_SECRET }}
+          ZOHO_REFRESH_TOKEN: ${{ secrets.ZOHO_REFRESH_TOKEN }}
+          SLUG: ${{ inputs.content_campaign_slug }}
+          SEGMENT: ${{ inputs.segment }}
+        run: |
+          python scripts/create_zoho_draft.py \
+            --campaign-slug "$SLUG" \
+            --campaign-name "[検証]配信先テスト_${SEGMENT}_run${{ github.run_id }}" \
+            --subject "[検証] 配信先テスト（送信しないでください）" \
+            --segment "$SEGMENT"

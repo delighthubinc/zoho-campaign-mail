@@ -44,11 +44,24 @@
 - 今回使用するDrive画像のファイル名＋用途
 - campaign slugと `zoho_campaign_name`（[命名規則](#zoho-campaigns管理名称の命名規則)）
 - 対象セミナーの `seminar_id`（[開催の特定](#開催の特定seminar_id)）
+- 配信先（[配信先の指定](#配信先の指定recipients)）。毎回「今回の配信先はデフォルト（全連絡先）でよいですか？」と明示し、絞り込む場合は使用するセグメント名を示す
 - 必要に応じてblock構成の大枠、前回配信との違い
 
 最後に「この制作条件で進めてよいですか？」と1回だけ確認する。CTA本体URLやUTMなど誤誘導につながる重要情報は推測しない。主催企業等から指定されたCTA/UTMはそのまま使用する。
 
 制作条件承認後はcampaign画像取込を開始し、今回の主訴求を3〜5案程度提示してユーザーに選んでもらう。
+
+### 配信先の指定（recipients）
+
+2026-12-10追加。Draftの配信先はZoho Campaignsのセグメント（またはリスト）で指定する。
+
+- 配信先の候補は `config/zoho.json` の `segments`（セグメント名 → セグメントID）と `mailing_lists`（リスト名 → listkey）に登録されたものだけ。セグメントの作成・条件変更はZoho Campaigns画面でユーザーが行い、追加したらIDを `config/zoho.json` に登録する（システム変更PR）。
+- デフォルトは `config/zoho.json` の `default_recipients`（`{"segments": ["全連絡先"]}`）。`全連絡先` はZoho Campaignsの全連絡先（メールアドレスが空ではない）を対象とするセグメント。
+- 今回だけ配信先を変える場合は、`campaign.json` に任意キー `recipients` を書く。例：`"recipients": {"segments": ["【役職】責任者向け", "【役職】空欄"]}`。キーが無ければデフォルトを使う。
+- `recipients` は `segments` か `mailing_lists` のどちらか一方だけを持つ（Zohoはリストとセグメントを両方渡すとリストを優先するため、混在させない）。未登録の名前・空配列・重複はValidationとDraft作成の両方で拒否する。
+- 役職セグメントの使い分け：`【役職】経営者のみ` は `【役職】責任者向け`（経営者・役員／部長／課長・マネージャー）の一部なので、どちらか一方を選ぶ。役職が空欄の連絡先は `【役職】空欄` を併せて選んだときだけ含まれる。7区分以外の値が入った連絡先（2026-12-10時点で約470件）は役職セグメントのどれにも入らない。
+- 配信先は誤送信に直結する重要情報として扱い、推測で絞り込まない。ユーザーが①で承認した配信先だけを `campaign.json` に書く。
+- Draft作成後の最終報告に、実際に指定した配信先（デフォルトかどうか、セグメント名）を含める。ユーザーはTest Email前にZoho CampaignsのDraftで配信先と対象件数を確認する。
 
 ## 画像取込
 
@@ -204,7 +217,7 @@ YYYYMMDD配信_YYYYMMDD開催N回目_セミナータイトル
 
 ## 正式フロー
 
-1. ClaudeがGitHub仕様とDrive素材を確認し、preset・CTA・UTM・使用画像・管理名称等をまとめて提示。ユーザーが制作条件を承認。
+1. ClaudeがGitHub仕様とDrive素材を確認し、preset・CTA・UTM・使用画像・管理名称・配信先等をまとめて提示。ユーザーが制作条件を承認。
 2. Claudeが `Import Drive Images` を `workflow_dispatch` で実行し、Actions結果・repository file・Pages正式URLを確認。
 3. Claudeが主訴求3〜5案を提示し、ユーザーが選択。
 4. Claudeが正式なbase・block・fragmentでHTMLを生成し、PC/SPのプレビュー前QA後にプレビューを提示。
@@ -222,6 +235,7 @@ YYYYMMDD配信_YYYYMMDD開催N回目_セミナータイトル
 - 本番HTMLに仮CTA URL、placeholder、TODO等を残さない。
 - Draft作成は送信承認ではない。送信操作はユーザーのみが判断する。
 - `EMERGENCY - Recover Zoho Draft Only` は管理者専用のDraft復旧口とする。
+- `TEST - Create Zoho Draft for Recipient Check` は配信先指定の検証専用（管理者のみ、Draftを1件作成するだけで送信しない）。作成された検証用Draftはユーザーが配信先を確認したあと削除する。
 
 ## 付録：ChatGPT＋Codex代替フロー
 

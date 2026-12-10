@@ -59,6 +59,7 @@ Google Drive（セミナー素材フォルダ配下の該当セミナーフォ�
 - CTA本体URLとUTM（主催企業指定がある場合はその値をそのまま使う。同一セミナーの2通目以降は原則として前回と同じ値）
 - 使用するDrive画像のファイル名・file ID・用途
 - 推奨block構成、前回配信との違い、主訴求3〜5案、件名の方向性
+- 配信先：「今回の配信先はデフォルト（全連絡先）でよいですか？」と明示する。絞り込む場合は `config/zoho.json` の `segments` に登録済みのセグメント名から選んで示す（[配信先の指定](MAIL_GENERATION_RULES.md#配信先の指定recipients)）。未登録のセグメントは使えないため、必要ならシステム変更として先に登録する
 
 制作条件の承認をもって、次の画像取込（mainへのActionsによる画像commitを含む）を実行してよい。
 
@@ -119,7 +120,7 @@ gh api --method POST repos/delighthubinc/zoho-campaign-mail/actions/workflows/im
 1. FIXされたHTMLのSHA-256を記録する。以後このhashが変わる操作をしない（再生成・整形・改行変換を含む）。
 2. 最新mainをfetchし、`git switch -c campaign/<slug> --no-track origin/main` で作業branchを作成する。
 3. FIX済みHTMLを `campaigns/<slug>/mail.html` へそのままコピーし、hash一致を確認する。
-4. `campaigns/<slug>/campaign.json` を作成する（`campaign_slug`、`zoho_campaign_name`、`template_type`、`preset`、`subject`、`preheader`、`cta`、`content_source: "fixed_html"`、`images`）。subject・preheaderはHTMLの `<title>`・非表示preheaderと完全一致、`images` のURL・altはHTMLと一致させる。
+4. `campaigns/<slug>/campaign.json` を作成する（`campaign_slug`、`zoho_campaign_name`、`template_type`、`preset`、`subject`、`preheader`、`cta`、`content_source: "fixed_html"`、`images`）。①で配信先をデフォルト以外にすると承認された場合だけ、`recipients`（例：`{"segments": ["【役職】責任者向け"]}`）を追加する。デフォルトの場合は `recipients` を書かない。subject・preheaderはHTMLの `<title>`・非表示preheaderと完全一致、`images` のURL・altはHTMLと一致させる。
 5. 検証を実行する。
 
 ```bash
@@ -163,11 +164,11 @@ gh api --method POST repos/delighthubinc/zoho-campaign-mail/pulls --input pr.jso
 
 Validation失敗、auto-merge未実行、Pages未完了、Draft作成失敗のいずれかでは、そこで停止して失敗箇所を報告する。再実行やworkflowの手動起動は、ユーザーの許可なく行わない。
 
-Draft作成が成功したら、最終報告ではDraft作成の成功結果（上表の確認結果）と `zoho_campaign_name` を提示する。
+Draft作成が成功したら、最終報告ではDraft作成の成功結果（上表の確認結果）、`zoho_campaign_name`、配信先（デフォルトの全連絡先か、指定したセグメント名）を提示する。
 
 ## 9. ⑩ ユーザーの手動操作
 
-最終報告で、Zoho Campaigns上の該当Draft（`zoho_campaign_name`）を示し、ユーザーにDraft確認 → Test Email → PC/スマホ表示確認 → CTA確認 → 予約または本番送信を依頼する。Claudeはこれらを実行しない。
+最終報告で、Zoho Campaigns上の該当Draft（`zoho_campaign_name`）を示し、ユーザーにDraft確認（配信先と対象件数を含む） → Test Email → PC/スマホ表示確認 → CTA確認 → 予約または本番送信を依頼する。Claudeはこれらを実行しない。
 
 ## 10. 承認ポイントと停止条件の一覧
 
@@ -206,3 +207,12 @@ Draft作成が成功したら、最終報告ではDraft作成の成功結果（�
 ⑩ Test Email → 本番送信（ユーザー）
 ────────────────────
 ```
+
+## 12. 配信先指定の検証（検証用Draft）
+
+セグメント指定がZoho Campaigns（campaigns.zoho.jp）で意図どおり反映されるかを確認する必要があるとき（セグメント指定の初回導入時、Zoho側の仕様変更が疑われるとき）は、`TEST - Create Zoho Draft for Recipient Check`（`.github/workflows/zoho-recipients-test-draft.yml`）を使う。
+
+- 実行はユーザーの許可を得てから行う。入力は本文に使う公開済みcampaign slug、検証するセグメント名、確認文字列 `CREATE_TEST_DRAFT`。リポジトリ管理者のみ実行できる。
+- Draftを1件作成するだけで送信しない。Draft名は `[検証]配信先テスト_<セグメント名>_run<run_id>`、件名は `[検証] 配信先テスト（送信しないでください）`。
+- 実行後、ユーザーにZoho Campaignsで検証用Draftの配信先・対象件数を確認してもらい、確認後に検証用Draftを削除してもらう。Claudeは送信・削除を行わない。
+- 検証が失敗した場合（Draft作成エラー、配信先が意図と異なる）は、通常campaignでセグメント指定を使わず停止し、ユーザーに報告する。

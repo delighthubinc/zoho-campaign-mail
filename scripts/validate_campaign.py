@@ -14,6 +14,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit, urlunsplit
 from urllib.request import Request, urlopen
 
+import create_zoho_draft
 from build_email import EMAIL_DEFAULTS, PLACEHOLDER_RE, build_cta_url, load_json
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -26,6 +27,7 @@ SECRET_RE = re.compile(
     r"1000\.[A-Za-z0-9_-]{20,}|Zoho-oauthtoken\s+[A-Za-z0-9._-]{20,})",
     re.I,
 )
+ZOHO_CONFIG = ROOT / "config" / "zoho.json"
 ZOHO_TAG = "$[UD:COMPANY_NAME||]$　$[UD:LAST_NAME||]$様"
 FORBIDDEN_ELEMENTS = {"script", "iframe", "object", "embed", "form"}
 
@@ -128,6 +130,13 @@ def validate(data: dict, document: str, check_urls: bool = False) -> list[str]:
             errors.append(f"campaign.jsonの{key}が未設定です")
     if data.get("content_source") != "fixed_html":
         errors.append('content_sourceは"fixed_html"である必要があります')
+    if "recipients" in data:
+        try:
+            zoho_config = create_zoho_draft.load_json(ZOHO_CONFIG)
+            kind, names = create_zoho_draft.parse_recipients(data["recipients"], "recipients")
+            create_zoho_draft.check_recipient_names(zoho_config, kind, names, "recipients")
+        except create_zoho_draft.DraftError as exc:
+            errors.append(f"配信先（recipients）が不正です: {exc}")
 
     serialized = json.dumps(data, ensure_ascii=False)
     combined = serialized + "\n" + document
