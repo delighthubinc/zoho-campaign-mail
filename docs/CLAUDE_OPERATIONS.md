@@ -63,6 +63,15 @@ Google Drive（セミナー素材フォルダ配下の該当セミナーフォ�
 
 制作条件の承認をもって、次の画像取込（mainへのActionsによる画像commitを含む）を実行してよい。
 
+### 配信予定の記録（Webアプリ「セミナー運営管理」への反映）
+
+制作条件の承認後、セミナーの個別管理シート（Seminar一覧表D列）の「99_システム管理」の確認記録に、配信予定を記録する。
+
+- `mail.plan`：結果＝「あり」（未定・なしからの変更時。変更前の値は根拠・メモに【旧記載】として残す）
+- `mail.plan.<回>`：結果＝配信予定日（YYYY-MM-DD）、根拠・メモ＝`zoho_campaign_name` と訴求の要点
+
+書式・判定（PRE-05）の正本は SPEC-003「10_進捗判定」の「メルマガ配信予定・実績」行。記録の前に対象行を読み、既存の行を上書きせず、書き込み後に読み直して確認する。Draft作成の有無は `campaign.json` の `seminar_id` で判定されるため、99には写さない。
+
 ## 4. ② 画像取込（workflow_dispatch方式）
 
 Claude経由のIssue本文には自動署名が付き、`[automation:image-import]` workflowが要求する「本文JSONのみ」を満たせない（Issue #56で失敗を確認）。そのため、既存の **Import Drive Images**（`.github/workflows/import-drive-images.yml`）を `workflow_dispatch` で実行する。
@@ -169,6 +178,8 @@ Draft作成が成功したら、最終報告ではDraft作成の成功結果（�
 ## 9. ⑩ ユーザーの手動操作
 
 最終報告で、Zoho Campaigns上の該当Draft（`zoho_campaign_name`）を示し、ユーザーにDraft確認（配信先と対象件数を含む） → Test Email → PC/スマホ表示確認 → CTA確認 → 予約または本番送信を依頼する。Claudeはこれらを実行しない。
+
+ユーザーから送信済みの報告（「送信しました」「Webアプリに反映して」等）を受けたら、同じ確認記録に `mail.sent.<回>` を追加する（結果＝送信済、確認日時＝報告された送信日時（時刻が無ければ日付と「送信時刻は未報告」）、根拠・メモ＝`zoho_campaign_name`）。予定（`mail.plan.<回>`）が未記録ならあわせて記録する。Webアプリは記録を読んで都度判定するため、ほかに反映の操作は無い。
 
 ## 10. 承認ポイントと停止条件の一覧
 
