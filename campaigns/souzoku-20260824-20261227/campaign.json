@@ -1,0 +1,37 @@
+{
+  "campaign_slug": "souzoku-20260824-20261227",
+  "zoho_campaign_name": "20261227配信_20260824開催3回目_相続・空き家の売却物件を取り切る戦略フロー",
+  "template_type": "seminar",
+  "preset": "large",
+  "subject": "【無料アーカイブ】相続登記の期限は2027年3月末。売却案件を「取り切る」4社の実践策",
+  "preheader": "期限まで約3か月。相続・空き家の売却案件を、発掘→集客→媒介→体制の4工程で取り切る方法を、4社が解説した録画をいつでもご覧いただけます。",
+  "cta": {
+    "label": "無料でアーカイブを視聴する",
+    "base_url": "https://eslab.branding-t.co.jp/2026/07/31/seminar-sozoku-4step/",
+    "utm": {
+      "source": "delighthub",
+      "medium": "email",
+      "campaign": "souzoku2027_seminar",
+      "content": "archive"
+    }
+  },
+  "content_source": "fixed_html",
+  "images": [
+    {
+      "url": "https://delighthubinc.github.io/zoho-campaign-mail/campaigns/souzoku-20260824-20261227/images/20260824_banner_archive.jpg",
+      "alt": "4社共催セミナー 2027年3月にせまる、相続不動産の登記期限 アーカイブ配信（YouTube）・無料"
+    },
+    {
+      "url": "https://delighthubinc.github.io/zoho-campaign-mail/campaigns/souzoku-20260824-20261227/images/speaker-where-takano.jpg",
+      "alt": "高野 智樹 氏"
+    },
+    {
+      "url": "https://delighthubinc.github.io/zoho-campaign-mail/campaigns/souzoku-20260824-20261227/images/speaker-brandingtech-yoshida.jpg",
+      "alt": "吉田 聖也 氏"
+    },
+    {
+      "url": "https://delighthubinc.github.io/zoho-campaign-mail/campaigns/souzoku-20260824-20261227/images/speaker-facilo-fujiwara.png",
+      "alt": "藤原 崇行 氏"
+    }
+  ]
+}
